@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Painhub - 관리자 페이지</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <style>
+        .admin-container { width:100%; max-width:1000px; margin:0 auto; }
+        table { width:100%; border-collapse:collapse; margin-bottom:40px; background:#1a1a1a; }
+        th, td { border:1px solid #444; padding:12px; text-align:left; font-size:14px; }
+        th { background:#252525; color:#ff9900; }
+    </style>
+</head>
+<body>
+
+    <header>
+        <a href="/" class="logo">Pain<span>Hub</span> 관리자</a>
+        <nav class="user-nav">
+            <a href="/board/video">영상 게시판</a>
+            <a href="/board/resource">자료 게시판</a>
+            <a href="/logout" class="btn btn-outline" style="padding: 4px 10px;">로그아웃</a>
+        </nav>
+    </header>
+
+    <main>
+        <div class="admin-container">
+            <h2>회원 목록 및 권한 관리</h2>
+            <table>
+                <thead>
+                    <tr>
+                        <th>학번</th>
+                        <th>이름</th>
+                        <th>이메일</th>
+                        <th>구분</th>
+                        <th>권한 변경</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for user in users %}
+                    <tr>
+                        <td>{{ user.student_id }}</td>
+                        <td>{{ user.name }}</td>
+                        <td>{{ user.email }}</td>
+                        <td>{{ '관리자' if user.is_admin else '일반회원' }}</td>
+                        <td>
+                            {% if user.is_admin %}
+                                <button class="btn btn-sub" onclick="toggleRole('{{ user.student_id }}', 0)">일반회원으로 해제</button>
+                            {% else %}
+                                <button class="btn" style="padding:4px 8px;" onclick="toggleRole('{{ user.student_id }}', 1)">관리자로 지정</button>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+
+            <h2>전체 게시물 관리</h2>
+            <table>
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>카테고리</th>
+                        <th>제목</th>
+                        <th>실제 작성자</th>
+                        <th>익명 여부</th>
+                        <th>작성일</th>
+                        <th>삭제</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for post in posts %}
+                    <tr>
+                        <td>{{ post.id }}</td>
+                        <td>{{ '영상' if post.category == 'video' else '자료' }}</td>
+                        <td>{{ post.title }}</td>
+                        <td>{{ post.author_id }}</td>
+                        <td>{{ '익명' if post.is_anonymous else '실명' }}</td>
+                        <td>{{ post.created_at }}</td>
+                        <td>
+                            <button class="btn btn-outline" style="color:#ff4d4d; border-color:#ff4d4d; padding:4px 8px;" onclick="deletePost('{{ post.id }}')">삭제</button>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </main>
+
+    <script>
+        async function toggleRole(studentId, isAdmin) {
+            const res = await fetch('/api/admin/toggle-role', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ student_id: studentId, is_admin: isAdmin })
+            });
+            const data = await res.json();
+            if(data.success) location.reload();
+            else alert("처리 실패");
+        }
+
+        async function deletePost(postId) {
+            if(!confirm("삭제하시겠습니까?")) return;
+            const res = await fetch(`/api/posts/delete/${postId}`, { method: 'POST' });
+            const data = await res.json();
+            if(data.success) location.reload();
+            else alert(data.message);
+        }
+    </script>
+</body>
+</html>

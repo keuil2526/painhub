@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Painhub - {{ category_name }}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <style>
+        .board-container { width: 100%; max-width: 900px; margin: 0 auto; }
+        .board-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+        .post-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 20px; }
+        
+        /* 카드 스타일 및 hover 효과 */
+        .post-card { background: #1a1a1a; border: 1px solid #444; border-radius: 8px; padding: 15px; cursor: pointer; transition: transform 0.2s, border-color 0.2s; }
+        .post-card:hover { transform: translateY(-3px); border-color: #ff9900; }
+        .post-card video, .post-card img { width: 100%; border-radius: 4px; max-height: 220px; object-fit: contain; background: #000; pointer-events: none; }
+        
+        /* 모달 스타일 (좌우로 넓게 확장: max-width 1100px) */
+        /* 기존 .modal과 .modal-content 스타일을 아래 코드로 대체 */
+        .modal { 
+            display: none; 
+            position: fixed !important; 
+            top: 0 !important; 
+            left: 0 !important; 
+            width: 100vw !important; 
+            height: 100vh !important; 
+            background: rgba(0, 0, 0, 0.85) !important; 
+            justify-content: center !important; 
+            align-items: center !important; 
+            z-index: 999999 !important; 
+        }
+
+        .modal-content { 
+            background: #1a1a1a !important; 
+            border: 1px solid #ff9900 !important; 
+            padding: 30px !important; 
+            border-radius: 8px !important; 
+            width: 95% !important; 
+            max-width: 1100px !important; 
+            max-height: 85vh !important; 
+            overflow-y: auto !important; 
+            box-sizing: border-box !important; 
+            position: relative !important; 
+        }
+        /* 맥 스타일 닫기 버튼 (스크롤해도 항상 같은 자리에 고정) */
+        .modal-close-top { 
+            position: sticky !important;
+            top: 0 !important;
+            background: #ff5f56 !important; 
+            border: none !important; 
+            border-radius: 50% !important; 
+            width: 14px !important; 
+            height: 14px !important; 
+            cursor: pointer !important; 
+            padding: 0 !important; 
+            margin-bottom: 15px !important; 
+            display: inline-block !important; 
+            box-shadow: inset 0 0 0 1px rgba(0,0,0,0.12) !important;
+            transition: filter 0.2s !important;
+            z-index: 10 !important;
+        }
+        .modal-close-top:hover { filter: brightness(0.85); }
+        .modal-close-top:hover::after {
+            content: "×";
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 10px;
+            color: #4a0002;
+            font-weight: bold;
+            line-height: 1;
+        }
+
+        /* 상세보기 모달 내부 미디어 스타일 */
+        .detail-media video, .detail-media img { width: 100%; max-height: 500px; object-fit: contain; background: #000; border-radius: 6px; margin-top: 15px; }
+
+        /* 좋아요 & 다운로드 및 삭제 버튼 영역 (우측 끝 배치) */
+        .action-bar { display: flex; justify-content: space-between; align-items: center; margin: 20px 0 15px 0; border-top: 1px solid #333; padding-top: 15px; }
+        .action-left { display: flex; align-items: center; gap: 10px; }
+        .action-right { display: flex; align-items: center; gap: 10px; }
+        
+        .like-btn { background: #222; border: 1px solid #ff9900; color: #ff9900; padding: 6px 14px; border-radius: 20px; cursor: pointer; font-weight: bold; transition: all 0.2s; }
+        .like-btn.active { background: #ff9900; color: #000; }
+        .like-btn:hover { opacity: 0.9; }
+        
+        .download-btn { background: #333; border: 1px solid #555; color: #fff; padding: 6px 14px; border-radius: 6px; text-decoration: none; font-size: 13px; font-weight: bold; display: none; transition: background 0.2s; }
+        .download-btn:hover { background: #ff9900; color: #000; border-color: #ff9900; }
+
+        .delete-btn-action { background: #ff4d4d; border: 1px solid #ff4d4d; color: #fff; padding: 6px 14px; border-radius: 6px; cursor: pointer; font-size: 13px; font-weight: bold; display: none; transition: opacity 0.2s; }
+        .delete-btn-action:hover { opacity: 0.9; }
+
+        .comments-section { border-top: 1px solid #333; padding-top: 15px; margin-top: 15px; }
+        .comment-list { max-height: 250px; overflow-y: auto; margin-bottom: 15px; }
+        .comment-item { background: #252525; border-radius: 4px; padding: 10px 12px; margin-bottom: 8px; font-size: 13px; display: flex; justify-content: space-between; align-items: flex-start; }
+        .comment-item .comment-info { flex: 1; }
+        .comment-item .comment-meta { color: #888; font-size: 11px; margin-bottom: 4px; display: flex; gap: 10px; }
+        .comment-delete-btn { background: none; border: none; color: #ff4d4d; font-size: 11px; cursor: pointer; padding: 0; }
+        .comment-delete-btn:hover { text-decoration: underline; }
+
+        .comment-form { display: flex; gap: 8px; }
+        .comment-form input[type="text"] { flex: 1; background: #2b2b2b; color: #fff; border: 1px solid #444; border-radius: 4px; padding: 8px; outline: none; }
+    </style>
+</head>
+<body>
+
+    <header>
+        <a href="/" class="logo">Pain<span>Hub</span></a>
+        <nav class="user-nav">
+            <a href="/board/video" {% if category == 'video' %}style="color:#ff9900;"{% endif %}>영상 게시판</a>
+            <a href="/board/resource" {% if category == 'resource' %}style="color:#ff9900;"{% endif %}>자료 게시판</a>
+            {% if session.get('is_admin') %}<a href="/admin" style="color:#ff9900;">관리자</a>{% endif %}
+            {% if session.get('student_id') %}
+                <a href="/logout" class="btn btn-outline" style="padding:4px 10px;">로그아웃</a>
+            {% else %}
+                <a href="/login" class="btn" style="padding:4px 10px;">로그인</a>
+            {% endif %}
+        </nav>
+    </header>
+
+    <main>
+        <div class="board-container">
+            <div class="board-header">
+                <h2>{{ category_name }}</h2>
+                {% if session.get('student_id') %}
+                    <button type="button" class="btn" onclick="openUploadModal()">글 작성 / 파일 업로드</button>
+                {% endif %}
+            </div>
+
+            <div class="post-grid">
+                {% for post in posts %}
+                    <div class="post-card" 
+                         data-id="{{ post.id }}"
+                         data-title="{{ post.title }}"
+                         data-author="{% if post.is_anonymous %}익명{% else %}{{ post.author_id }}{% endif %}"
+                         data-date="{{ post.created_at }}"
+                         data-content="{{ post.content }}"
+                         data-filepath="{{ post.file_path or '' }}"
+                         data-category="{{ post.category }}"
+                         data-likes="{{ post.like_count if post.like_count is defined else (post.likes if post.likes is defined else 0) }}"
+                         data-candelete="{% if session.get('is_admin') or session.get('student_id') == post.author_id %}true{% else %}false{% endif %}"
+                         onclick="handleCardClick(this)">
+                        
+                        <h3 style="margin-top:0;">{{ post.title }}</h3>
+                        <p style="color:#aaa; font-size:12px;">
+                            작성자: 
+                            {% if post.is_anonymous %}
+                                <strong style="color: #ff9900;">익명</strong>
+                            {% else %}
+                                {{ post.author_id }}
+                            {% endif %}
+                            | {{ post.created_at }}
+                        </p>
+                        
+                        <p class="line-clamp-3" style="white-space: pre-wrap; color: #ccc;">{{ post.content }}</p>
+                        
+                        {% if post.file_path %}
+                            {% if post.category == 'video' %}
+                                {% set ext = post.file_path.split('.')[-1].lower() %}
+                                {% if ext in ['jpg', 'jpeg', 'png', 'gif'] %}
+                                    <img src="{{ post.file_path }}" alt="첨부 이미지">
+                                {% else %}
+                                    <video src="{{ post.file_path }}"></video>
+                                {% endif %}
+                            {% else %}
+                                <span class="btn btn-sub" style="display:block; text-align:center; margin-top:10px; font-size: 13px;">첨부파일 있음 (클릭하여 보기)</span>
+                            {% endif %}
+                        {% endif %}
+                    </div>
+                {% else %}
+                    <p style="color:#888;">등록된 게시글이 없습니다.</p>
+                {% endfor %}
+            </div>
+        </div>
+    </main>
+
+    <!-- 1. 글 작성 모달 -->
+    <div class="modal" id="uploadModal">
+        <div class="modal-content">
+            <button type="button" class="modal-close-top" onclick="closeUploadModal()" title="닫기"></button>
+            <div style="clear: both;"></div>
+            <h3 style="color:#ff9900; margin-top:10px;">{{ category_name }} - 게시글 업로드</h3>
+            <form id="uploadForm" enctype="multipart/form-data">
+                <input type="hidden" name="category" value="{{ category }}">
+                <div class="form-group">
+                    <label>제목</label>
+                    <input type="text" name="title" required placeholder="제목을 입력하세요">
+                </div>
+                <div class="form-group">
+                    <label>내용</label>
+                    <textarea name="content" style="width:100%; height:100px; background:#2b2b2b; color:#fff; border:1px solid #444; border-radius:4px; padding:8px; box-sizing:border-box; outline:none;"></textarea>
+                </div>
+                <div class="form-group">
+                    <label>파일 / 영상 첨부</label>
+                    {% if category == 'video' %}
+                        <input type="file" name="file" accept="image/*,video/*" style="background:none; border:none; padding:0;">
+                        <p style="font-size: 11px; color: #888; margin-top: 5px; margin-bottom:0;">* 사진(jpg, png, gif) 및 영상(mp4 등) 포맷만 업로드 가능합니다.</p>
+                    {% else %}
+                        <input type="file" name="file" style="background:none; border:none; padding:0;">
+                        <p style="font-size: 11px; color: #888; margin-top: 5px; margin-bottom:0;">* 모든 형식의 파일을 제한 없이 업로드할 수 있습니다.</p>
+                    {% endif %}
+                </div>
+
+                <div class="form-group" style="display:flex; align-items:center; gap:8px; margin-top:15px;">
+                    <input type="checkbox" id="anonCheck" style="width:auto; cursor:pointer;">
+                    <label for="anonCheck" style="margin:0; cursor:pointer; font-weight:normal; color:#fff;">익명으로 게시하기</label>
+                </div>
+
+                <div id="uploadProgress" style="display:none; margin-top:15px;">
+                    <div style="background:#333; border-radius:4px; height:10px; overflow:hidden;">
+                        <div id="uploadProgressBar" style="background:#ff9900; height:100%; width:0%; transition:width 0.2s;"></div>
+                    </div>
+                    <p id="uploadProgressText" style="font-size:12px; color:#aaa; margin:6px 0 0;" aria-live="polite"></p>
+                </div>
+
+                <div style="display:flex; gap:10px; margin-top:20px;">
+                    <button type="submit" class="btn" style="flex:1;">업로드</button>
+                    <button type="button" class="btn btn-sub" style="flex:1;" onclick="closeUploadModal()">취소</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- 2. 게시글 상세보기 모달 -->
+    <div class="modal" id="detailModal">
+        <div class="modal-content">
+            <button type="button" class="modal-close-top" onclick="closeDetailModal()" title="닫기"></button>
+            <div style="clear: both;"></div>
+
+            <h2 id="detailTitle" style="margin-top:10px; color:#fff; word-break: break-all;"></h2>
+            <p id="detailMeta" style="color:#aaa; font-size:13px; border-bottom: 1px solid #333; padding-bottom: 10px;"></p>
+            
+            <p id="detailContent" style="white-space: pre-wrap; color:#ddd; line-height:1.6; font-size: 15px; margin-top:15px;"></p>
+            
+            <div id="detailMedia" class="detail-media"></div>
+
+            <div class="action-bar">
+                <div class="action-left">
+                    <button type="button" class="like-btn" id="likeBtn" onclick="toggleLike()">👍 좋아요</button>
+                    <span style="color:#ccc; font-size:14px;">좋아요 <strong id="likeCount" style="color:#ff9900;">0</strong>개</span>
+                </div>
+                <div class="action-right">
+                    <a id="downloadBtn" class="download-btn" href="#" download>다운로드</a>
+                    <button type="button" id="detailDeleteBtn" class="delete-btn-action" onclick="confirmDeleteCurrentPost()">삭제</button>
+                </div>
+            </div>
+
+            <div class="comments-section">
+                <h4 style="margin: 0 0 10px 0; color:#ff9900;">댓글</h4>
+                <div class="comment-list" id="commentList"></div>
+
+                {% if session.get('student_id') %}
+                <form id="commentForm" class="comment-form">
+                    <input type="text" id="commentInput" placeholder="댓글을 입력하세요..." required>
+                    <button type="submit" class="btn" style="padding: 6px 12px; font-size: 13px;">작성</button>
+                </form>
+                {% else %}
+                <p style="color:#777; font-size:12px; margin:0;">댓글을 작성하려면 로그인이 필요합니다.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let currentPostId = null;
+        // 사용자 입력을 HTML로 넣기 전 이스케이프 (XSS 방지)
+        const esc = (v) => String(v ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+        let isLiked = false;
+        const currentUserId = "{{ session.get('student_id', '') }}";
+        const isAdmin = "{{ session.get('is_admin', 0) }}" == "1";
+
+        function openUploadModal() { 
+            const modal = document.getElementById('uploadModal');
+            if(modal) modal.style.display = 'flex'; 
+        }
+        function closeUploadModal() { 
+            const modal = document.getElementById('uploadModal');
+            if(modal) modal.style.display = 'none'; 
+        }
+
+        function handleCardClick(cardElement) {
+            const dataset = cardElement.dataset;
+            openDetailModal(
+                dataset.title,
+                dataset.author,
+                dataset.date,
+                dataset.content,
+                dataset.filepath,
+                dataset.category,
+                dataset.id,
+                dataset.likes,
+                dataset.candelete === 'true'
+            );
+        }
+
+        async function openDetailModal(title, author, date, content, filePath, category, postId, likes, canDelete) {
+            currentPostId = postId;
+            document.getElementById('detailTitle').innerText = title;
+            document.getElementById('detailMeta').innerText = `작성자: ${author} | 작성일: ${date}`;
+            document.getElementById('detailContent').innerText = content;
+            
+            const initialLikes = parseInt(likes, 10);
+            document.getElementById('likeCount').innerText = isNaN(initialLikes) ? 0 : initialLikes;
+
+            const mediaBox = document.getElementById('detailMedia');
+            mediaBox.innerHTML = '';
+
+            const downloadBtn = document.getElementById('downloadBtn');
+            if (filePath) {
+                downloadBtn.href = filePath;
+                downloadBtn.style.display = 'inline-block';
+
+                const ext = filePath.split('.').pop().toLowerCase();
+                if (category === 'video') {
+                    if (['jpg', 'jpeg', 'png', 'gif'].includes(ext)) {
+                        mediaBox.innerHTML = `<img src="${filePath}" alt="첨부 이미지">`;
+                    } else {
+                        mediaBox.innerHTML = `<video controls src="${filePath}" style="width:100%;"></video>`;
+                    }
+                }
+            } else {
+                downloadBtn.style.display = 'none';
+            }
+
+            const deleteBtnAction = document.getElementById('detailDeleteBtn');
+            if (canDelete) {
+                deleteBtnAction.style.display = 'inline-block';
+            } else {
+                deleteBtnAction.style.display = 'none';
+            }
+
+            await checkLikeStatus(postId);
+            loadComments(postId);
+
+            const detailModal = document.getElementById('detailModal');
+            if(detailModal) detailModal.style.display = 'flex';
+        }
+
+        function closeDetailModal() { 
+            const detailModal = document.getElementById('detailModal');
+            if(detailModal) detailModal.style.display = 'none'; 
+            currentPostId = null;
+        }
+
+        async function checkLikeStatus(postId) {
+            const likeBtn = document.getElementById('likeBtn');
+            try {
+                const res = await fetch(`/api/posts/${postId}/like_status`);
+                const data = await res.json();
+                
+                isLiked = !!data.is_liked;
+                if (data.likes !== undefined) {
+                    document.getElementById('likeCount').innerText = data.likes;
+                }
+                
+                if (isLiked) {
+                    likeBtn.classList.add('active');
+                    likeBtn.innerText = '👍 좋아요 취소';
+                } else {
+                    likeBtn.classList.remove('active');
+                    likeBtn.innerText = '👍 좋아요';
+                }
+            } catch (err) {
+                isLiked = false;
+                likeBtn.classList.remove('active');
+                likeBtn.innerText = '👍 좋아요';
+            }
+        }
+
+        async function toggleLike() {
+            if (!currentPostId) return;
+            const likeBtn = document.getElementById('likeBtn');
+
+            try {
+                const res = await fetch(`/api/posts/${currentPostId}/like`, { method: 'POST' });
+                const data = await res.json();
+
+                if (data.success) {
+                    isLiked = data.is_liked;
+                    document.getElementById('likeCount').innerText = data.likes;
+
+                    if (isLiked) {
+                        likeBtn.classList.add('active');
+                        likeBtn.innerText = '👍 좋아요 취소';
+                    } else {
+                        likeBtn.classList.remove('active');
+                        likeBtn.innerText = '👍 좋아요';
+                    }
+                } else {
+                    alert(data.message || '로그인이 필요한 기능입니다.');
+                }
+            } catch (err) {
+                alert('처리 중 오류가 발생했습니다.');
+            }
+        }
+
+        async function loadComments(postId) {
+            const commentList = document.getElementById('commentList');
+            commentList.innerHTML = '<p style="color:#666; font-size:12px;">댓글을 불러오는 중...</p>';
+            
+            try {
+                const res = await fetch(`/api/posts/${postId}/comments`);
+                const data = await res.json();
+                const comments = data.comments || (Array.isArray(data) ? data : []);
+                
+                if (comments.length === 0) {
+                    commentList.innerHTML = '<p style="color:#666; font-size:12px;">작성된 댓글이 없습니다.</p>';
+                    return;
+                }
+
+                commentList.innerHTML = comments.map(c => {
+                    const canDeleteComment = isAdmin || (currentUserId && currentUserId === c.author_id);
+                    return `
+                        <div class="comment-item">
+                            <div class="comment-info">
+                                <div class="comment-meta">
+                                    <span>${esc(c.author_id || '익명')}</span>
+                                    <span>${esc(c.created_at)}</span>
+                                </div>
+                                <div style="color:#eee;">${esc(c.content)}</div>
+                            </div>
+                            ${canDeleteComment ? `<button type="button" class="comment-delete-btn" onclick="deleteComment(${Number(c.id)})">삭제</button>` : ''}
+                        </div>
+                    `;
+                }).join('');
+            } catch (err) {
+                commentList.innerHTML = '<p style="color:#666; font-size:12px;">댓글을 불러오지 못했습니다.</p>';
+            }
+        }
+
+        const commentForm = document.getElementById('commentForm');
+        if (commentForm) {
+            commentForm.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                if (!currentPostId) return;
+                
+                const input = document.getElementById('commentInput');
+                const content = input.value.trim();
+                if (!content) return;
+
+                const res = await fetch(`/api/posts/${currentPostId}/comments`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ content })
+                });
+
+                const data = await res.json();
+                if (data.success) {
+                    input.value = '';
+                    loadComments(currentPostId);
+                } else {
+                    alert(data.message || '댓글 작성 실패');
+                }
+            });
+        }
+
+        async function deleteComment(commentId) {
+            if (!confirm("댓글을 삭제하시겠습니까?")) return;
+            try {
+                const res = await fetch(`/api/comments/delete/${commentId}`, { method: 'POST' });
+                const data = await res.json();
+                if (data.success) {
+                    loadComments(currentPostId);
+                } else {
+                    alert(data.message || '삭제 실패');
+                }
+            } catch (err) {
+                alert('오류가 발생했습니다.');
+            }
+        }
+
+        // 업로드 폼 제출 이벤트 바인딩 안정화 처리
+        document.addEventListener('DOMContentLoaded', () => {
+            const uploadForm = document.getElementById('uploadForm');
+            if (uploadForm) {
+                uploadForm.addEventListener('submit', async (e) => {
+                    e.preventDefault();
+                    const form = e.target;
+                    const formData = new FormData(form);
+                    const anonCheck = document.getElementById('anonCheck');
+                    formData.set('is_anonymous', (anonCheck && anonCheck.checked) ? 'true' : 'false');
+
+                    const submitBtn = form.querySelector('button[type="submit"]');
+                    if (submitBtn.disabled) return;
+                    submitBtn.disabled = true;
+
+                    const box = document.getElementById('uploadProgress');
+                    const bar = document.getElementById('uploadProgressBar');
+                    const text = document.getElementById('uploadProgressText');
+                    const mb = (n) => (n / 1048576).toFixed(1);
+                    box.style.display = 'block';
+                    bar.style.width = '0%';
+                    text.textContent = '업로드 준비 중...';
+
+                    // fetch는 업로드 진행도를 알려주지 않아 XMLHttpRequest 사용
+                    const xhr = new XMLHttpRequest();
+                    xhr.open('POST', '/api/posts/upload');
+                    xhr.upload.onprogress = (ev) => {
+                        if (!ev.lengthComputable) return;
+                        const pct = ev.loaded / ev.total * 100;
+                        bar.style.width = `${pct}%`;
+                        text.textContent = pct >= 100
+                            ? '서버에서 저장 중...'
+                            : `업로드 중... ${pct.toFixed(1)}% (${mb(ev.loaded)}MB / ${mb(ev.total)}MB)`;
+                    };
+                    xhr.onload = () => {
+                        let data = {};
+                        try { data = JSON.parse(xhr.responseText); } catch {}
+                        if (data.success) {
+                            text.textContent = '업로드 완료!';
+                            location.reload();
+                        } else {
+                            submitBtn.disabled = false;
+                            text.textContent = `업로드 실패: ${data.message || xhr.status}`;
+                        }
+                    };
+                    xhr.onerror = () => {
+                        submitBtn.disabled = false;
+                        text.textContent = '서버 통신 중 오류가 발생했습니다.';
+                    };
+                    xhr.send(formData);
+                });
+            }
+        });
+
+        async function confirmDeleteCurrentPost() {
+            if (!currentPostId) return;
+            if(!confirm("정말 삭제하시겠습니까?")) return;
+            const res = await fetch(`/api/posts/delete/${currentPostId}`, { method: 'POST' });
+            const data = await res.json();
+            if(data.success) location.reload();
+            else alert(data.message);
+        }
+    </script>
+</body>
+</html>

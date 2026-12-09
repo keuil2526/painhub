@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Painhub - 회원가입</title>
+    <style>
+        body {
+            background-color: #000000;
+            color: #ffffff;
+            font-family: 'Arial', sans-serif;
+            margin: 0;
+            padding: 0;
+            display: flex;
+            flex-direction: column;
+            min-height: 100vh;
+        }
+
+        header {
+            background-color: #1a1a1a;
+            padding: 15px 30px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 2px solid #ff9900;
+        }
+
+        .logo {
+            font-size: 28px;
+            font-weight: bold;
+            color: #ffffff;
+            text-decoration: none;
+        }
+
+        .logo span {
+            background-color: #ff9900;
+            color: #000000;
+            padding: 2px 8px;
+            border-radius: 4px;
+            margin-left: 4px;
+        }
+
+        main {
+            flex-grow: 1;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 40px 20px;
+        }
+
+        .register-card {
+            background-color: #1a1a1a;
+            border: 1px solid #ff9900;
+            border-radius: 8px;
+            padding: 40px;
+            width: 100%;
+            max-width: 440px;
+            box-shadow: 0 4px 15px rgba(255, 153, 0, 0.15);
+        }
+
+        .register-header {
+            text-align: center;
+            margin-bottom: 30px;
+        }
+
+        .register-header h2 {
+            margin: 0;
+            font-size: 24px;
+        }
+
+        .register-header h2 span { color: #ff9900; }
+
+        .form-group { margin-bottom: 18px; }
+
+        .form-group label {
+            display: block;
+            margin-bottom: 8px;
+            font-size: 14px;
+            color: #ff9900;
+            font-weight: bold;
+        }
+
+        .input-group {
+            display: flex;
+            gap: 8px;
+        }
+
+        .form-group input {
+            width: 100%;
+            padding: 12px;
+            box-sizing: border-box;
+            background-color: #2b2b2b;
+            border: 1px solid #444;
+            color: #fff;
+            border-radius: 4px;
+            font-size: 14px;
+            outline: none;
+        }
+
+        .form-group input:focus { border-color: #ff9900; }
+
+        .btn {
+            background-color: #ff9900;
+            color: #000000;
+            border: none;
+            padding: 12px;
+            font-size: 15px;
+            font-weight: bold;
+            border-radius: 4px;
+            cursor: pointer;
+            transition: background 0.2s;
+            white-space: nowrap;
+        }
+
+        .btn:hover { background-color: #e68a00; }
+        .btn:disabled { background-color: #555; cursor: not-allowed; color: #888; }
+
+        .btn-sub {
+            background-color: #333;
+            color: #ff9900;
+            border: 1px solid #ff9900;
+            padding: 0 15px;
+        }
+
+        .btn-sub:hover { background-color: #444; }
+
+        .timer-text {
+            font-size: 12px;
+            color: #ff9900;
+            margin-top: 5px;
+            display: none;
+        }
+
+        .msg-box {
+            padding: 10px;
+            border-radius: 4px;
+            font-size: 13px;
+            margin-bottom: 15px;
+            display: none;
+            text-align: center;
+        }
+
+        .msg-error { background: rgba(204, 0, 0, 0.2); border: 1px solid #cc0000; color: #ff4d4d; }
+        .msg-success { background: rgba(0, 180, 0, 0.2); border: 1px solid #00b300; color: #5cd65c; }
+
+        .register-footer {
+            margin-top: 20px;
+            text-align: center;
+            font-size: 13px;
+            color: #aaa;
+        }
+
+        .register-footer a { color: #ff9900; text-decoration: none; }
+    </style>
+</head>
+<body>
+
+    <header>
+        <a href="/" class="logo">Pain<span>Hub</span></a>
+    </header>
+
+    <main>
+        <div class="register-card">
+            <div class="register-header">
+                <h2>Pain<span>Hub</span> 회원가입</h2>
+            </div>
+
+            <div class="msg-box msg-error" id="errorMsg"></div>
+            <div class="msg-box msg-success" id="successMsg"></div>
+
+            <form id="registerForm">
+                <div class="form-group">
+                    <label for="studentId">학번</label>
+                    <input type="text" id="studentId" required placeholder="예: 1201">
+                </div>
+
+                <div class="form-group">
+                    <label for="userName">이름</label>
+                    <input type="text" id="userName" required placeholder="성함을 입력하세요">
+                </div>
+
+                <div class="form-group">
+                    <label for="email">이메일 주소</label>
+                    <div class="input-group">
+                        <input type="email" id="email" required placeholder="email@gmail.com">
+                        <button type="button" class="btn btn-sub" id="sendCodeBtn">인증번호 발송</button>
+                    </div>
+                </div>
+
+                <div class="form-group" id="codeGroup" style="display: none;">
+                    <label for="authCode">인증번호 6자리</label>
+                    <div class="input-group">
+                        <input type="text" id="authCode" maxlength="6" placeholder="인증번호 입력">
+                        <button type="button" class="btn btn-sub" id="verifyCodeBtn">확인</button>
+                    </div>
+                    <div class="timer-text" id="timer">남은 시간: 03:00</div>
+                </div>
+
+                <div class="form-group">
+                    <label for="password">비밀번호</label>
+                    <input type="password" id="password" required placeholder="비밀번호 입력">
+                </div>
+
+                <button type="submit" class="btn" id="submitBtn" style="width: 100%; margin-top: 10px;" disabled>회원가입 완료</button>
+            </form>
+
+            <div class="register-footer">
+                <p>이미 계정이 있으신가요? <a href="/login">로그인</a></p>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        let isEmailVerified = false;
+        let timerInterval = null;
+
+        const errorMsg = document.getElementById('errorMsg');
+        const successMsg = document.getElementById('successMsg');
+
+        function showMsg(text, isError = true) {
+            errorMsg.style.display = isError ? 'block' : 'none';
+            successMsg.style.display = isError ? 'none' : 'block';
+            if (isError) errorMsg.textContent = text;
+            else successMsg.textContent = text;
+        }
+
+        document.getElementById('sendCodeBtn').addEventListener('click', async () => {
+            const email = document.getElementById('email').value.trim();
+            if (!email) {
+                showMsg("이메일을 입력해 주세요.");
+                return;
+            }
+
+            const btn = document.getElementById('sendCodeBtn');
+            btn.disabled = true;
+            btn.textContent = '발송 중...';
+
+            try {
+                const res = await fetch('/api/send-auth-code', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email })
+                });
+
+                const data = await res.json();
+                if (data.success) {
+                    showMsg("인증번호가 이메일로 전송되었습니다.", false);
+                    document.getElementById('codeGroup').style.display = 'block';
+                    startTimer(180);
+                } else {
+                    showMsg(data.message || "발송 실패");
+                }
+            } catch (err) {
+                showMsg("서버 통신 에러가 발생했습니다.");
+            } finally {
+                btn.disabled = false;
+                btn.textContent = '재발송';
+            }
+        });
+
+        document.getElementById('verifyCodeBtn').addEventListener('click', async () => {
+            const code = document.getElementById('authCode').value.trim();
+            if (!code) {
+                showMsg("인증번호를 입력하세요.");
+                return;
+            }
+
+            try {
+                const res = await fetch('/api/verify-auth-code', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ code })
+                });
+
+                const data = await res.json();
+                if (data.success) {
+                    showMsg("이메일 인증이 완료되었습니다!", false);
+                    isEmailVerified = true;
+                    document.getElementById('submitBtn').disabled = false;
+                    document.getElementById('email').readOnly = true;
+                    document.getElementById('authCode').readOnly = true;
+                    clearInterval(timerInterval);
+                    document.getElementById('timer').style.display = 'none';
+                } else {
+                    showMsg(data.message || "인증번호가 불일치합니다.");
+                }
+            } catch (err) {
+                showMsg("인증 통신 오류");
+            }
+        });
+
+        function startTimer(seconds) {
+            clearInterval(timerInterval);
+            const timerDisplay = document.getElementById('timer');
+            timerDisplay.style.display = 'block';
+
+            let remaining = seconds;
+            timerInterval = setInterval(() => {
+                const min = String(Math.floor(remaining / 60)).padStart(2, '0');
+                const sec = String(remaining % 60).padStart(2, '0');
+                timerDisplay.textContent = `남은 시간: ${min}:${sec}`;
+
+                if (--remaining < 0) {
+                    clearInterval(timerInterval);
+                    timerDisplay.textContent = "인증 시간이 만료되었습니다.";
+                    showMsg("인증번호가 만료되었습니다.");
+                }
+            }, 1000);
+        }
+
+        document.getElementById('registerForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+
+            if (!isEmailVerified) {
+                showMsg("이메일 인증을 먼저 완료해 주세요.");
+                return;
+            }
+
+            const payload = {
+                student_id: document.getElementById('studentId').value.trim(),
+                name: document.getElementById('userName').value.trim(),
+                email: document.getElementById('email').value.trim(),
+                password: document.getElementById('password').value
+            };
+
+            try {
+                const res = await fetch('/api/register', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                const data = await res.json();
+                if (data.success) {
+                    alert("회원가입이 완료되었습니다! 로그인해 주세요.");
+                    window.location.href = '/login';
+                } else {
+                    showMsg(data.message || "가입 처리 중 오류 발생");
+                }
+            } catch (err) {
+                showMsg("가입 요청 중 에러가 발생했습니다.");
+            }
+        });
+    </script>
+</body>
+</html>

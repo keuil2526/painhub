@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Painhub - 메인</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+
+    <header>
+        <a href="/" class="logo">Pain<span>Hub</span></a>
+
+        <nav class="user-nav">
+            <a href="/board/video">영상 게시판</a>
+            <a href="/board/resource">자료 게시판</a>
+            {% if session.get('is_admin') %}
+                <a href="/admin" style="color: #ff9900;">관리자 페이지</a>
+            {% endif %}
+            {% if session.get('student_id') %}
+                <span><strong>{{ session.get('name') }}</strong>님</span>
+                <a href="/logout" class="btn btn-outline" style="padding: 6px 12px; font-size: 13px;">로그아웃</a>
+            {% else %}
+                <a href="/login">로그인</a>
+                <a href="/register" class="btn" style="padding: 6px 12px; font-size: 13px;">회원가입</a>
+            {% endif %}
+        </nav>
+    </header>
+
+    <main>
+        <div class="hero-container">
+            <h1 class="hero-title">Welcome to <span>PainHub</span></h1>
+
+            {% if session.get('student_id') %}
+                <p class="hero-desc">
+                    환영합니다, <strong>{{ session.get('name') }}</strong>님!<br>
+                    원하시는 게시판으로 이동하여 영상 및 자료를 자유롭게 공유해 보세요.
+                </p>
+                <div class="hero-actions">
+                    <a href="/board/video" class="btn">영상 게시판</a>
+                    <a href="/board/resource" class="btn btn-outline">자료 게시판</a>
+                </div>
+            {% else %}
+                <p class="hero-desc">
+                    서비스를 이용하시려면 로그인이 필요합니다.<br>
+                    계정이 없으시면 이메일 인증을 통해 회원가입해 주세요.
+                </p>
+                <div class="hero-actions">
+                    <a href="/login" class="btn">로그인하기</a>
+                    <a href="/register" class="btn btn-outline">회원가입하기</a>
+                </div>
+            {% endif %}
+        </div>
+    </main>
+
+</body>
+</html>

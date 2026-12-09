@@ -1,0 +1,233 @@
+/* 기본 초기화 및 컬러 변수 정의 */
+:root {
+    --bg-color: #000000;
+    --card-bg: #1a1a1a;
+    --input-bg: #2b2b2b;
+    --primary-color: #ff9900;
+    --primary-hover: #e68a00;
+    --text-color: #ffffff;
+    --text-muted: #aaaaaa;
+    --border-color: #444444;
+    --error-color: #ff4d4d;
+    --success-color: #5cd65c;
+}
+
+body {
+    background-color: var(--bg-color);
+    color: var(--text-color);
+    font-family: 'Arial', sans-serif;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+}
+
+/* 헤더 & 로고 */
+header {
+    background-color: var(--card-bg);
+    padding: 15px 30px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 2px solid var(--primary-color);
+}
+
+.logo {
+    font-size: 28px;
+    font-weight: bold;
+    color: var(--text-color);
+    text-decoration: none;
+}
+
+.logo span {
+    background-color: var(--primary-color);
+    color: var(--bg-color);
+    padding: 2px 8px;
+    border-radius: 4px;
+    margin-left: 4px;
+}
+
+.user-nav {
+    display: flex;
+    gap: 15px;
+    align-items: center;
+}
+
+.user-nav a, .user-nav span {
+    color: var(--text-color);
+    text-decoration: none;
+    font-size: 14px;
+    font-weight: bold;
+}
+
+.user-nav a:hover {
+    color: var(--primary-color);
+}
+
+/* 메인 컨테이너 영역 */
+main {
+    flex-grow: 1;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    padding: 40px 20px;
+}
+
+/* 공통 카드 컴포넌트 */
+.card {
+    background-color: var(--card-bg);
+    border: 1px solid var(--primary-color);
+    border-radius: 8px;
+    padding: 40px;
+    width: 100%;
+    max-width: 440px;
+    box-shadow: 0 4px 15px rgba(255, 153, 0, 0.15);
+}
+
+.card-header {
+    text-align: center;
+    margin-bottom: 30px;
+}
+
+.card-header h2 {
+    margin: 0;
+    font-size: 24px;
+}
+
+.card-header h2 span {
+    color: var(--primary-color);
+}
+
+/* 폼 요소 스타일 */
+.form-group {
+    margin-bottom: 18px;
+}
+
+.form-group label {
+    display: block;
+    margin-bottom: 8px;
+    font-size: 14px;
+    color: var(--primary-color);
+    font-weight: bold;
+}
+
+.input-group {
+    display: flex;
+    gap: 8px;
+}
+
+.form-group input {
+    width: 100%;
+    padding: 12px;
+    box-sizing: border-box;
+    background-color: var(--input-bg);
+    border: 1px solid var(--border-color);
+    color: var(--text-color);
+    border-radius: 4px;
+    font-size: 14px;
+    outline: none;
+}
+
+.form-group input:focus {
+    border-color: var(--primary-color);
+}
+
+/* 버튼 스타일 */
+.btn {
+    background-color: var(--primary-color);
+    color: var(--bg-color);
+    border: none;
+    padding: 12px 20px;
+    font-size: 15px;
+    font-weight: bold;
+    border-radius: 4px;
+    cursor: pointer;
+    transition: background 0.2s;
+    text-decoration: none;
+    display: inline-block;
+    text-align: center;
+}
+
+.btn:hover {
+    background-color: var(--primary-hover);
+}
+
+.btn:disabled {
+    background-color: #555555;
+    cursor: not-allowed;
+    color: #888888;
+}
+
+.btn-sub {
+    background-color: #333333;
+    color: var(--primary-color);
+    border: 1px solid var(--primary-color);
+    padding: 0 15px;
+    white-space: nowrap;
+}
+
+.btn-sub:hover {
+    background-color: #444444;
+}
+
+.btn-outline {
+    background-color: transparent;
+    color: var(--primary-color);
+    border: 1px solid var(--primary-color);
+}
+
+.btn-outline:hover {
+    background-color: var(--primary-color);
+    color: var(--bg-color);
+}
+
+/* 메시지 알림 박스 */
+.msg-box {
+    padding: 10px;
+    border-radius: 4px;
+    font-size: 13px;
+    margin-bottom: 15px;
+    display: none;
+    text-align: center;
+}
+
+.msg-error {
+    background: rgba(204, 0, 0, 0.2);
+    border: 1px solid #cc0000;
+    color: var(--error-color);
+}
+
+.msg-success {
+    background: rgba(0, 180, 0, 0.2);
+    border: 1px solid #00b300;
+    color: var(--success-color);
+}
+
+/* 메인 대시보드 전용 스타일 */
+.hero-container {
+    text-align: center;
+    max-width: 600px;
+}
+
+.hero-title {
+    font-size: 36px;
+    margin-bottom: 15px;
+}
+
+.hero-title span {
+    color: var(--primary-color);
+}
+
+.hero-desc {
+    color: var(--text-muted);
+    font-size: 16px;
+    margin-bottom: 30px;
+    line-height: 1.6;
+}
+
+.hero-actions {
+    display: flex;
+    justify-content: center;
+    gap: 15px;
+}
