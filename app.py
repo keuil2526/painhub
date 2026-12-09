@@ -3,11 +3,11 @@ import re
 import time
 import secrets
 import sqlite3
-from flask import Flask, render_template, request, jsonify, session, redirect, url_for
+from flask import Flask, render_template, request, jsonify, session, redirect, url_for, send_from_directory, abort
 from flask_mail import Mail, Message
 from werkzeug.security import generate_password_hash, check_password_hash
 import mimetypes
-from urllib.parse import quote
+from urllib.parse import quote, unquote
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 # 비밀값은 코드가 아니라 같은 폴더의 .env 파일(또는 환경변수)에서 읽음
@@ -42,6 +42,11 @@ app.config['UPLOAD_FOLDER'] = UPLOAD_FOLDER
 
 os.makedirs(UPLOAD_FOLDER, exist_ok=True)  # 업로드 폴더가 없으면 생성
 DATABASE = 'database.db'
+# 비공개 글 정보는 원래 DB 구조를 건드리지 않도록 별도 파일에 저장
+SECRET_DB = 'secret.db'
+# 비공개 글 첨부파일은 static 밖에 저장해 주소를 알아도 바로 받을 수 없게 함
+SECRET_FOLDER = 'secret_uploads'
+os.makedirs(SECRET_FOLDER, exist_ok=True)
 
 VIDEO_BOARD_EXTENTIONS = {'png', 'jpg', 'jpeg', 'gif', 'mp4', 'avi', 'mov', 'mkv', 'webm', 'flv', 'wmv', 'ts', 'm4v'}
 
@@ -201,6 +206,46 @@ def safe_original_name(filename):
     return (stem + ext) if stem.strip() else f"file{ext}"
 
 
+def secret_db():
+    conn = sqlite3.connect(SECRET_DB)
+    conn.execute("CREATE TABLE IF NOT EXISTS secret_posts (post_id INTEGER PRIMARY KEY, secret_hash TEXT NOT NULL)")
+    return conn
+
+
+def secret_hash_of(post_id):
+    conn = secret_db()
+    row = conn.execute("SELECT secret_hash FROM secret_posts WHERE post_id = ?", (post_id,)).fetchone()
+    conn.close()
+    return row[0] if row else None
+
+
+def get_post(post_id):
+    conn = get_db()
+    post = conn.execute("SELECT * FROM posts WHERE id = ?", (post_id,)).fetchone()
+    conn.close()
+    return post
+
+
+def can_view(post):
+    # 비공개 글: 작성자 / 관리자 / 비밀번호로 연 사람만
+    if not secret_hash_of(post["id"]):
+        return True
+    if session.get("student_id") == post["author_id"] or current_is_admin():
+        return True
+    return post["id"] in session.get("unlocked_posts", [])
+
+
+def present(post):
+    # 화면·API로 내보낼 글 정보 (잠긴 비공개 글은 내용 숨김)
+    post = dict(post)
+    post["is_secret"] = 1 if secret_hash_of(post["id"]) else 0
+    if post["is_secret"] and not can_view(post):
+        post.update(title="🔒 비공개 글", content="", file_path=None, author_id=None, is_anonymous=1, locked=1)
+    elif post["is_secret"] and post["file_path"]:
+        post["file_path"] = f"/api/posts/{post['id']}/file/{post['file_path'].rsplit('/', 1)[-1]}"
+    return post
+
+
 # 카테고리별 확장자 검사
 def allowed_file(filename, category):
     if '.' not in filename:
@@ -251,7 +296,7 @@ def video_board():
     conn = get_db()
     cursor = conn.cursor()
     cursor.execute("SELECT * FROM posts WHERE category = 'video' ORDER BY created_at DESC")
-    posts = cursor.fetchall()
+    posts = [present(p) for p in cursor.fetchall()]
     conn.close()
     return render_template("board.html", category_name="영상 게시판", category="video", posts=posts)
 
@@ -260,7 +305,7 @@ def resource_board():
     conn = get_db()
     cursor = conn.cursor()
     cursor.execute("SELECT * FROM posts WHERE category = 'resource' ORDER BY created_at DESC")
-    posts = cursor.fetchall()
+    posts = [present(p) for p in cursor.fetchall()]
     conn.close()
     return render_template("board.html", category_name="자료 게시판", category="resource", posts=posts)
 
@@ -523,6 +568,10 @@ def upload_post():
     content = request.form.get("content", "")
     file = request.files.get("file")
     is_anonymous = 1 if request.form.get("is_anonymous") == "true" else 0
+    is_secret = request.form.get("is_secret") == "true"
+    secret_password = request.form.get("secret_password", "")
+    if is_secret and len(secret_password) < 4:
+        return jsonify({"success": False, "message": "비공개 글 비밀번호는 4자 이상이어야 합니다."}), 400
 
     if not category or not title:
         return jsonify({"success": False, "message": "카테고리, 제목은 필수 입력 항목입니다."}), 400
@@ -536,9 +585,10 @@ def upload_post():
         # 원본 이름을 지키려고 무작위 폴더 안에 원본 이름 그대로 저장 (DB 구조 변경 없이 file_path만으로 이름 복원)
         filename = safe_original_name(file.filename)
         folder = secrets.token_hex(8)
-        os.makedirs(os.path.join(app.config['UPLOAD_FOLDER'], folder))
-        file.save(os.path.join(app.config['UPLOAD_FOLDER'], folder, filename))
-        file_path = f"/static/uploads/{folder}/{quote(filename)}"
+        base = SECRET_FOLDER if is_secret else app.config['UPLOAD_FOLDER']
+        os.makedirs(os.path.join(base, folder))
+        file.save(os.path.join(base, folder, filename))
+        file_path = f"{SECRET_FOLDER}/{folder}/{quote(filename)}" if is_secret else f"/static/uploads/{folder}/{quote(filename)}"
 
     conn = get_db()
     cursor = conn.cursor()
@@ -547,6 +597,11 @@ def upload_post():
         VALUES (?, ?, ?, ?, ?, ?)
     """, (category, title, content, file_path, session["student_id"], is_anonymous))
     conn.commit()
+    if is_secret:
+        sconn = secret_db()
+        sconn.execute("INSERT INTO secret_posts (post_id, secret_hash) VALUES (?, ?)", (cursor.lastrowid, generate_password_hash(secret_password)))
+        sconn.commit()
+        sconn.close()
     conn.close()
 
     return jsonify({"success": True})
@@ -585,6 +640,10 @@ def toggle_user_role():
 
 @app.route('/api/posts/<int:post_id>', methods=['GET'])
 def get_post_detail(post_id):
+    post = get_post(post_id)
+    if post and not can_view(post):
+        return jsonify({"success": False, "locked": True, "message": "비공개 글입니다. 비밀번호를 입력해 주세요."}), 403
+
     conn = get_db()
     cursor = conn.cursor()
     
@@ -611,7 +670,7 @@ def get_post_detail(post_id):
         
     conn.close()
     
-    post = dict(post)
+    post = present(post)
     # 익명 글은 작성자 본인과 관리자에게만 작성자 학번 공개
     if post["is_anonymous"] and not (current_is_admin() or session.get("student_id") == post["author_id"]):
         post["author_id"] = None
@@ -628,6 +687,10 @@ def get_post_detail(post_id):
 def add_comment(post_id):
     if 'student_id' not in session:
         return jsonify({'success': False, 'message': '로그인이 필요합니다.'}), 401
+
+    post = get_post(post_id)
+    if not post or not can_view(post):
+        return jsonify({'success': False, 'message': '권한이 없습니다.'}), 403
 
     data = request.get_json()
     content = data.get('content')
@@ -661,6 +724,10 @@ def toggle_like(post_id):
     if 'student_id' not in session:
         return jsonify({'success': False, 'message': '로그인이 필요합니다.'}), 401
         
+    post = get_post(post_id)
+    if not post or not can_view(post):
+        return jsonify({'success': False, 'message': '권한이 없습니다.'}), 403
+
     student_id = session['student_id']
     conn = get_db()
     cursor = conn.cursor()
@@ -684,6 +751,9 @@ def toggle_like(post_id):
     return jsonify({'success': True, 'is_liked': is_liked, 'likes': like_count})
 @app.route('/api/posts/<int:post_id>/comments', methods=['GET'])
 def get_comments(post_id):
+    post = get_post(post_id)
+    if post and not can_view(post):
+        return jsonify({"success": False, "message": "권한이 없습니다."}), 403
     conn = get_db()
     cursor = conn.cursor()
     cursor.execute("SELECT * FROM comments WHERE post_id = ? ORDER BY created_at ASC", (post_id,))
@@ -694,6 +764,38 @@ def get_comments(post_id):
         "success": True,
         "comments": [dict(c) for c in comments]
     })
+@app.route('/api/posts/<int:post_id>/unlock', methods=['POST'])
+def unlock_post(post_id):
+    limit_key = f"unlock:{client_ip()}:{post_id}"
+    if too_many(limit_key, 10):
+        return jsonify({"success": False, "message": "시도가 너무 많습니다. 15분 후 다시 시도해 주세요."}), 429
+
+    post = get_post(post_id)
+    if not post:
+        return jsonify({"success": False, "message": "존재하지 않는 게시글입니다."}), 404
+
+    password = (request.get_json(silent=True) or {}).get("password") or ""
+    secret_hash = secret_hash_of(post_id)
+    if can_view(post) or (secret_hash and password and check_password_hash(secret_hash, password)):
+        unlocked = session.get("unlocked_posts", [])
+        if post_id not in unlocked:
+            unlocked.append(post_id)
+        session["unlocked_posts"] = unlocked[-50:]  # 쿠키 크기 제한
+        return jsonify({"success": True})
+
+    record_attempt(limit_key)
+    return jsonify({"success": False, "message": "비밀번호가 일치하지 않습니다."}), 403
+
+
+@app.route('/api/posts/<int:post_id>/file/<path:name>')
+def secret_file(post_id, name):
+    post = get_post(post_id)
+    if not post or not post["file_path"] or not secret_hash_of(post_id) or not can_view(post):
+        abort(404)
+    relative = unquote(post["file_path"][len(SECRET_FOLDER) + 1:])
+    return send_from_directory(SECRET_FOLDER, relative, as_attachment=True)
+
+
 @app.route('/api/comments/delete/<int:comment_id>', methods=['POST'])
 def delete_comment(comment_id):
     if 'student_id' not in session:

@@ -4,3 +4,5 @@ __pycache__/
 static/uploads/
 venv/
 .venv/
+secret_uploads/
+secret.db
