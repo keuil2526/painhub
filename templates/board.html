@@ -100,6 +100,11 @@
 
         .comment-form { display: flex; gap: 8px; }
         .comment-form input[type="text"] { flex: 1; background: #2b2b2b; color: #fff; border: 1px solid #444; border-radius: 4px; padding: 8px; outline: none; }
+        /* 긴 본문 자르기 */
+        .line-clamp-3 { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; margin-bottom: 4px; }
+        .detail-clamped { display: -webkit-box; -webkit-line-clamp: 10; -webkit-box-orient: vertical; overflow: hidden; }
+        .more-hint { display: none; color: #ff9900; font-size: 12px; }
+        .more-btn { background: none; border: none; color: #ff9900; cursor: pointer; padding: 0; font-size: 13px; }
     </style>
 </head>
 <body>
@@ -154,6 +159,7 @@
                         </p>
                         
                         <p class="line-clamp-3" style="white-space: pre-wrap; color: #ccc;">{{ post.content }}</p>
+                        <span class="more-hint">...더보기</span>
                         
                         {% if post.file_path %}
                             {% if post.category == 'video' %}
@@ -261,6 +267,7 @@
             <p id="detailMeta" style="color:#aaa; font-size:13px; border-bottom: 1px solid #333; padding-bottom: 10px;"></p>
             
             <p id="detailContent" style="white-space: pre-wrap; color:#ddd; line-height:1.6; font-size: 15px; margin-top:15px;"></p>
+            <button type="button" id="detailMoreBtn" class="more-btn" style="display:none;" onclick="toggleDetailMore()" aria-expanded="false">...더보기</button>
             
             <div id="detailMedia" class="detail-media"></div>
 
@@ -403,7 +410,35 @@
 
             const detailModal = document.getElementById('detailModal');
             if(detailModal) detailModal.style.display = 'flex';
+            setupDetailMore(); // 모달이 보인 뒤에야 높이를 잴 수 있음
         }
+
+        // 본문이 10줄을 넘으면 접고 '...더보기' 버튼 표시
+        function setupDetailMore() {
+            const contentEl = document.getElementById('detailContent');
+            const btn = document.getElementById('detailMoreBtn');
+            contentEl.classList.add('detail-clamped');
+            const overflowing = contentEl.scrollHeight > contentEl.clientHeight + 1;
+            if (!overflowing) contentEl.classList.remove('detail-clamped');
+            btn.style.display = overflowing ? 'inline' : 'none';
+            btn.textContent = '...더보기';
+            btn.setAttribute('aria-expanded', 'false');
+        }
+
+        function toggleDetailMore() {
+            const contentEl = document.getElementById('detailContent');
+            const btn = document.getElementById('detailMoreBtn');
+            const expanded = contentEl.classList.toggle('detail-clamped') === false;
+            btn.textContent = expanded ? '접기' : '...더보기';
+            btn.setAttribute('aria-expanded', String(expanded));
+        }
+
+        // 목록 카드: 3줄 넘는 본문에 '...더보기' 표시
+        window.addEventListener('load', () => {
+            document.querySelectorAll('.post-card .line-clamp-3').forEach(p => {
+                if (p.scrollHeight > p.clientHeight + 1) p.nextElementSibling.style.display = 'inline';
+            });
+        });
 
         function closeDetailModal() { 
             const detailModal = document.getElementById('detailModal');
