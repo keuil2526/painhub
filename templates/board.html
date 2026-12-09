@@ -140,7 +140,7 @@
                          data-author="{% if post.is_anonymous %}익명{% else %}{{ post.author_id }}{% endif %}"
                          data-date="{{ post.created_at }}"
                          data-content="{{ post.content }}"
-                         data-filepath="{{ post.file_path or '' }}"
+                         data-files='{{ (post.files or []) | tojson }}'
                          data-category="{{ post.category }}"
                          data-likes="{{ post.like_count if post.like_count is defined else (post.likes if post.likes is defined else 0) }}"
                          data-locked="{{ 'true' if post.locked else '' }}"
@@ -164,13 +164,18 @@
                         {% if post.file_path %}
                             {% if post.category == 'video' %}
                                 {% set ext = post.file_path.split('.')[-1].lower() %}
-                                {% if ext in ['jpg', 'jpeg', 'png', 'gif'] %}
+                                {% if ext in ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp'] %}
                                     <img src="{{ post.file_path }}" alt="첨부 이미지">
-                                {% else %}
+                                {% elif ext in ['mp4', 'webm', 'mov', 'm4v', 'ogg'] %}
                                     <video src="{{ post.file_path }}"></video>
+                                {% else %}
+                                    <span class="btn btn-sub" style="display:block; text-align:center; margin-top:10px; font-size: 13px;">첨부파일 {{ post.files | length }}개 (클릭하여 보기)</span>
                                 {% endif %}
                             {% else %}
-                                <span class="btn btn-sub" style="display:block; text-align:center; margin-top:10px; font-size: 13px;">첨부파일 있음 (클릭하여 보기)</span>
+                                <span class="btn btn-sub" style="display:block; text-align:center; margin-top:10px; font-size: 13px;">첨부파일 {{ post.files | length }}개 (클릭하여 보기)</span>
+                            {% endif %}
+                            {% if post.category == 'video' and post.files | length > 1 %}
+                                <p style="color:#aaa; font-size:12px; margin:6px 0 0;">+ 파일 {{ post.files | length - 1 }}개 더</p>
                             {% endif %}
                         {% endif %}
                     </div>
@@ -200,10 +205,10 @@
                 <div class="form-group">
                     <label>파일 / 영상 첨부</label>
                     {% if category == 'video' %}
-                        <input type="file" name="file" accept="image/*,video/*" style="background:none; border:none; padding:0;">
-                        <p style="font-size: 11px; color: #888; margin-top: 5px; margin-bottom:0;">* 사진(jpg, png, gif) 및 영상(mp4 등) 포맷만 업로드 가능합니다.</p>
+                        <input type="file" name="file" multiple style="background:none; border:none; padding:0;">
+                        <p style="font-size: 11px; color: #888; margin-top: 5px; margin-bottom:0;">* 모든 형식의 파일을 업로드할 수 있습니다. 사진·영상은 바로 미리보기됩니다.</p>
                     {% else %}
-                        <input type="file" name="file" style="background:none; border:none; padding:0;">
+                        <input type="file" name="file" multiple style="background:none; border:none; padding:0;">
                         <p style="font-size: 11px; color: #888; margin-top: 5px; margin-bottom:0;">* 모든 형식의 파일을 제한 없이 업로드할 수 있습니다.</p>
                     {% endif %}
                 </div>
@@ -270,6 +275,7 @@
             <button type="button" id="detailMoreBtn" class="more-btn" style="display:none;" onclick="toggleDetailMore()" aria-expanded="false">...더보기</button>
             
             <div id="detailMedia" class="detail-media"></div>
+            <div id="detailFiles" style="display:flex; flex-wrap:wrap; gap:8px; margin-top:12px;"></div>
 
             <div class="action-bar">
                 <div class="action-left">
@@ -277,7 +283,6 @@
                     <span style="color:#ccc; font-size:14px;">좋아요 <strong id="likeCount" style="color:#ff9900;">0</strong>개</span>
                 </div>
                 <div class="action-right">
-                    <a id="downloadBtn" class="download-btn" href="#" download>다운로드</a>
                     <button type="button" id="detailDeleteBtn" class="delete-btn-action" onclick="confirmDeleteCurrentPost()">삭제</button>
                 </div>
             </div>
@@ -361,7 +366,7 @@
                 dataset.author,
                 dataset.date,
                 dataset.content,
-                dataset.filepath,
+                JSON.parse(dataset.files || '[]'),
                 dataset.category,
                 dataset.id,
                 dataset.likes,
@@ -369,7 +374,7 @@
             );
         }
 
-        async function openDetailModal(title, author, date, content, filePath, category, postId, likes, canDelete) {
+        async function openDetailModal(title, author, date, content, files, category, postId, likes, canDelete) {
             currentPostId = postId;
             document.getElementById('detailTitle').innerText = title;
             document.getElementById('detailMeta').innerText = `작성자: ${author} | 작성일: ${date}`;
@@ -381,21 +386,36 @@
             const mediaBox = document.getElementById('detailMedia');
             mediaBox.innerHTML = '';
 
-            const downloadBtn = document.getElementById('downloadBtn');
-            if (filePath) {
-                downloadBtn.href = filePath;
-                downloadBtn.style.display = 'inline-block';
-
-                const ext = filePath.split('.').pop().toLowerCase();
-                if (category === 'video') {
-                    if (['jpg', 'jpeg', 'png', 'gif'].includes(ext)) {
-                        mediaBox.innerHTML = `<img src="${filePath}" alt="첨부 이미지">`;
-                    } else {
-                        mediaBox.innerHTML = `<video controls src="${filePath}" style="width:100%;"></video>`;
-                    }
+            // 첨부파일 여러 개: 영상 게시판은 모두 미리보기, 전부 다운로드 버튼 표시
+            const fileBox = document.getElementById('detailFiles');
+            fileBox.innerHTML = '';
+            (files || []).forEach((filePath) => {
+                const name = decodeURIComponent(filePath.split('/').pop());
+                const ext = name.split('.').pop().toLowerCase();
+                // 브라우저가 보여줄 수 있는 사진·영상만 미리보기, 나머지는 다운로드 버튼만
+                const isImage = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp'].includes(ext);
+                const isVideo = ['mp4', 'webm', 'mov', 'm4v', 'ogg'].includes(ext);
+                if (category === 'video' && (isImage || isVideo)) {
+                    const el = document.createElement(isImage ? 'img' : 'video');
+                    el.src = filePath;
+                    if (el.tagName === 'VIDEO') el.controls = true; else el.alt = '첨부 이미지';
+                    mediaBox.appendChild(el);
                 }
-            } else {
-                downloadBtn.style.display = 'none';
+                const link = document.createElement('a');
+                link.className = 'download-btn';
+                link.style.display = 'inline-block';
+                link.href = filePath;
+                link.download = name;
+                link.textContent = `⬇ ${name}`;
+                fileBox.appendChild(link);
+            });
+            if ((files || []).length > 0) {
+                const zipLink = document.createElement('a');
+                zipLink.className = 'download-btn';
+                zipLink.style.display = 'inline-block';
+                zipLink.href = `/api/posts/${postId}/zip`;
+                zipLink.textContent = '📦 전체 압축(zip)으로 저장';
+                fileBox.appendChild(zipLink);
             }
 
             const deleteBtnAction = document.getElementById('detailDeleteBtn');

@@ -3,7 +3,9 @@ import re
 import time
 import secrets
 import sqlite3
-from flask import Flask, render_template, request, jsonify, session, redirect, url_for, send_from_directory, abort
+import tempfile
+import zipfile
+from flask import Flask, render_template, request, jsonify, session, redirect, url_for, send_from_directory, abort, send_file
 from flask_mail import Mail, Message
 from werkzeug.security import generate_password_hash, check_password_hash
 import mimetypes
@@ -48,7 +50,6 @@ SECRET_DB = 'secret.db'
 SECRET_FOLDER = 'secret_uploads'
 os.makedirs(SECRET_FOLDER, exist_ok=True)
 
-VIDEO_BOARD_EXTENTIONS = {'png', 'jpg', 'jpeg', 'gif', 'mp4', 'avi', 'mov', 'mkv', 'webm', 'flv', 'wmv', 'ts', 'm4v'}
 
 
 # ==========================================
@@ -207,9 +208,20 @@ def safe_original_name(filename):
 
 
 def secret_db():
+    # 원래 DB 구조를 바꾸지 않으려고 추가 정보(비공개 비밀번호, 2번째 이후 첨부파일)는 이 파일에 저장
     conn = sqlite3.connect(SECRET_DB)
     conn.execute("CREATE TABLE IF NOT EXISTS secret_posts (post_id INTEGER PRIMARY KEY, secret_hash TEXT NOT NULL)")
+    conn.execute("CREATE TABLE IF NOT EXISTS post_files (id INTEGER PRIMARY KEY AUTOINCREMENT, post_id INTEGER NOT NULL, file_path TEXT NOT NULL)")
     return conn
+
+
+def file_paths_of(post):
+    # 첫 파일은 posts.file_path, 나머지는 post_files (업로드 순서대로)
+    paths = [post["file_path"]] if post["file_path"] else []
+    conn = secret_db()
+    paths += [r[0] for r in conn.execute("SELECT file_path FROM post_files WHERE post_id = ? ORDER BY id", (post["id"],))]
+    conn.close()
+    return paths
 
 
 def secret_hash_of(post_id):
@@ -240,22 +252,15 @@ def present(post):
     post = dict(post)
     post["is_secret"] = 1 if secret_hash_of(post["id"]) else 0
     if post["is_secret"] and not can_view(post):
-        post.update(title="🔒 비공개 글", content="", file_path=None, author_id=None, is_anonymous=1, locked=1)
-    elif post["is_secret"] and post["file_path"]:
-        post["file_path"] = f"/api/posts/{post['id']}/file/{post['file_path'].rsplit('/', 1)[-1]}"
+        post.update(title="🔒 비공개 글", content="", file_path=None, files=[], author_id=None, is_anonymous=1, locked=1)
+        return post
+    paths = file_paths_of(post)
+    if post["is_secret"]:
+        paths = [f"/api/posts/{post['id']}/file/{i}/{path.rsplit('/', 1)[-1]}" for i, path in enumerate(paths)]
+    post["files"] = paths
+    post["file_path"] = paths[0] if paths else None
     return post
 
-
-# 카테고리별 확장자 검사
-def allowed_file(filename, category):
-    if '.' not in filename:
-        return False
-    ext = filename.rsplit('.', 1)[1].lower()
-    if category == 'video':
-        return ext in VIDEO_BOARD_EXTENTIONS
-    elif category == "resource":
-        return True
-    return False
 
 # app 실행 시 데이터베이스 테이블 및 관리자 생성
 with app.app_context():
@@ -566,7 +571,7 @@ def upload_post():
     category = request.form.get("category")
     title = request.form.get("title")
     content = request.form.get("content", "")
-    file = request.files.get("file")
+    files = [f for f in request.files.getlist("file") if f and f.filename]
     is_anonymous = 1 if request.form.get("is_anonymous") == "true" else 0
     is_secret = request.form.get("is_secret") == "true"
     secret_password = request.form.get("secret_password", "")
@@ -576,19 +581,20 @@ def upload_post():
     if not category or not title:
         return jsonify({"success": False, "message": "카테고리, 제목은 필수 입력 항목입니다."}), 400
 
-    file_path = None
-    if file and file.filename != "":
-        if not allowed_file(file.filename, category):
-            msg = "허용되지 않는 파일 형식입니다." if category == "video" else "잘못된 파일 형식입니다."
-            return jsonify({"success": False, "message": msg}), 400
+    # 파일 형식은 제한하지 않음 (업로드 파일은 다운로드로만 내려가 브라우저에서 실행되지 않음)
+    if category not in ("video", "resource"):
+        return jsonify({"success": False, "message": "잘못된 게시판입니다."}), 400
 
+    saved_paths = []
+    for file in files:
         # 원본 이름을 지키려고 무작위 폴더 안에 원본 이름 그대로 저장 (DB 구조 변경 없이 file_path만으로 이름 복원)
         filename = safe_original_name(file.filename)
         folder = secrets.token_hex(8)
         base = SECRET_FOLDER if is_secret else app.config['UPLOAD_FOLDER']
         os.makedirs(os.path.join(base, folder))
         file.save(os.path.join(base, folder, filename))
-        file_path = f"{SECRET_FOLDER}/{folder}/{quote(filename)}" if is_secret else f"/static/uploads/{folder}/{quote(filename)}"
+        saved_paths.append(f"{SECRET_FOLDER}/{folder}/{quote(filename)}" if is_secret else f"/static/uploads/{folder}/{quote(filename)}")
+    file_path = saved_paths[0] if saved_paths else None
 
     conn = get_db()
     cursor = conn.cursor()
@@ -597,12 +603,15 @@ def upload_post():
         VALUES (?, ?, ?, ?, ?, ?)
     """, (category, title, content, file_path, session["student_id"], is_anonymous))
     conn.commit()
-    if is_secret:
+    post_id = cursor.lastrowid
+    conn.close()
+    if is_secret or len(saved_paths) > 1:
         sconn = secret_db()
-        sconn.execute("INSERT INTO secret_posts (post_id, secret_hash) VALUES (?, ?)", (cursor.lastrowid, generate_password_hash(secret_password)))
+        if is_secret:
+            sconn.execute("INSERT INTO secret_posts (post_id, secret_hash) VALUES (?, ?)", (post_id, generate_password_hash(secret_password)))
+        sconn.executemany("INSERT INTO post_files (post_id, file_path) VALUES (?, ?)", [(post_id, p) for p in saved_paths[1:]])
         sconn.commit()
         sconn.close()
-    conn.close()
 
     return jsonify({"success": True})
 
@@ -621,6 +630,11 @@ def delete_post(post_id):
         cursor.execute("DELETE FROM posts WHERE id = ?", (post_id,))
         conn.commit()
         conn.close()
+        sconn = secret_db()
+        sconn.execute("DELETE FROM secret_posts WHERE post_id = ?", (post_id,))
+        sconn.execute("DELETE FROM post_files WHERE post_id = ?", (post_id,))
+        sconn.commit()
+        sconn.close()
         return jsonify({"success": True})
     
     conn.close()
@@ -787,13 +801,56 @@ def unlock_post(post_id):
     return jsonify({"success": False, "message": "비밀번호가 일치하지 않습니다."}), 403
 
 
-@app.route('/api/posts/<int:post_id>/file/<path:name>')
-def secret_file(post_id, name):
+@app.route('/api/posts/<int:post_id>/file/<int:index>/<path:name>')
+def secret_file(post_id, index, name):
     post = get_post(post_id)
-    if not post or not post["file_path"] or not secret_hash_of(post_id) or not can_view(post):
+    if not post or not secret_hash_of(post_id) or not can_view(post):
         abort(404)
-    relative = unquote(post["file_path"][len(SECRET_FOLDER) + 1:])
+    paths = file_paths_of(post)
+    if index >= len(paths):
+        abort(404)
+    relative = unquote(paths[index][len(SECRET_FOLDER) + 1:])
     return send_from_directory(SECRET_FOLDER, relative, as_attachment=True)
+
+
+def disk_path_of(stored_path):
+    # DB에 저장된 주소 -> 실제 파일 위치 (업로드 폴더 밖이면 None)
+    if stored_path.startswith('/static/'):
+        root, relative = 'static', stored_path[len('/static/'):]
+    elif stored_path.startswith(SECRET_FOLDER + '/'):
+        root, relative = SECRET_FOLDER, stored_path[len(SECRET_FOLDER) + 1:]
+    else:
+        return None
+    root = os.path.abspath(root)
+    full = os.path.abspath(os.path.join(root, unquote(relative)))
+    return full if full.startswith(root + os.sep) and os.path.isfile(full) else None
+
+
+@app.route('/api/posts/<int:post_id>/zip')
+def download_zip(post_id):
+    post = get_post(post_id)
+    if not post or not can_view(post):
+        abort(404)
+    paths = [p for p in (disk_path_of(x) for x in file_paths_of(post)) if p]
+    if not paths:
+        abort(404)
+
+    # 임시 파일에 묶어서 보냄 (큰 영상도 메모리에 올리지 않음, 보낸 뒤 자동 삭제)
+    tmp = tempfile.TemporaryFile()
+    used = set()
+    with zipfile.ZipFile(tmp, 'w', zipfile.ZIP_STORED, allowZip64=True) as zf:
+        for full in paths:
+            name = os.path.basename(full)
+            stem, ext = os.path.splitext(name)
+            n = 2
+            while name in used:  # 같은 이름이 있으면 '이름 (2).확장자'
+                name = f"{stem} ({n}){ext}"
+                n += 1
+            used.add(name)
+            zf.write(full, arcname=name)
+    tmp.seek(0)
+    title = re.sub(r'[\\/:*?"<>|]', '_', post["title"]).strip() or f"post_{post_id}"
+    return send_file(tmp, mimetype='application/zip', as_attachment=True, download_name=f"{title}.zip")
 
 
 @app.route('/api/comments/delete/<int:comment_id>', methods=['POST'])
